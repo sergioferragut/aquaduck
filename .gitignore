@@ -1,0 +1,16 @@
+# Environment and local state
+.env
+.env.*
+.venv/
+venv/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+*.sqlite3
+*.db
+
+# OS files
+.DS_Store
+
+# Local secrets
+*tiger-cloud-aquaduck-demo-credentials.txt

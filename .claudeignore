@@ -1,0 +1,13 @@
+# Local secrets and generated files
+.env
+.env.*
+*.log
+.venv/
+venv/
+node_modules/
+.pytest_cache/
+__pycache__/
+.DS_Store
+*.sqlite3
+*.db
+tiger-cloud-aquaduck-demo-credentials.txt
