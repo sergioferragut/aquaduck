@@ -1,7 +1,16 @@
 {
   "permissions": {
-    "allow": [],
+    "allow": [
+      "mcp__tiger__search_docs",
+      "mcp__tiger__service_list"
+    ],
     "deny": []
   },
-  "hooks": {}
+  "hooks": {},
+  "mcpServers": {
+    "tiger": {
+      "command": "tiger",
+      "args": ["mcp", "start"]
+    }
+  }
 }

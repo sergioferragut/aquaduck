@@ -1,0 +1,1089 @@
+{
+  "id": null,
+  "uid": "aquaduck-ops",
+  "title": "AquaDuck — Operations",
+  "tags": [
+    "aquaduck"
+  ],
+  "schemaVersion": 38,
+  "version": 1,
+  "refresh": "5m",
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "timezone": "browser",
+  "graphTooltip": 1,
+  "annotations": {
+    "list": []
+  },
+  "links": [
+    {
+      "title": "Customer Portal",
+      "url": "/d/aquaduck-customer",
+      "type": "dashboards"
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "schema",
+        "label": "Schema",
+        "type": "custom",
+        "hide": 0,
+        "current": {
+          "value": "demo_10k",
+          "text": "demo_10k"
+        },
+        "options": [
+          {
+            "value": "demo_1k",
+            "text": "demo_1k"
+          },
+          {
+            "value": "demo_10k",
+            "text": "demo_10k",
+            "selected": true
+          },
+          {
+            "value": "demo_100k",
+            "text": "demo_100k"
+          }
+        ],
+        "query": "demo_1k,demo_10k,demo_100k"
+      },
+      {
+        "name": "district",
+        "label": "District",
+        "type": "query",
+        "hide": 0,
+        "datasource": {
+          "type": "postgres",
+          "uid": "tigerdata"
+        },
+        "query": "SELECT DISTINCT district FROM ${schema}.meters ORDER BY district",
+        "refresh": 2,
+        "current": {},
+        "sort": 1,
+        "multi": false,
+        "includeAll": true
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Total Meters",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "tigerdata"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "tigerdata"
+          },
+          "rawSql": "SELECT count(*) AS \"Total Meters\"\nFROM ${schema}.meters\nWHERE ('$__all' IN (${district:sqlstring}) OR district IN (${district:sqlstring}))",
+          "format": "table"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Offline Meters",
+      "description": "Meters with no reading in the last 2 hours of the selected time range",
+      "gridPos": {
+        "x": 4,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "tigerdata"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "tigerdata"
+          },
+          "rawSql": "WITH last_24h AS (\n  SELECT meter_id, MAX(bucket) AS last_bucket\n  FROM ${schema}.hourly_usage\n  WHERE bucket >= $__timeTo()::timestamptz - INTERVAL '24 hours'\n  GROUP BY meter_id\n)\nSELECT count(*) AS \"Offline Meters\"\nFROM ${schema}.meters m\nLEFT JOIN last_24h ls USING (meter_id)\nWHERE (ls.last_bucket IS NULL OR ls.last_bucket < $__timeTo()::timestamptz - INTERVAL '2 hours')\n  AND ('$__all' IN (${district:sqlstring}) OR m.district IN (${district:sqlstring}))",
+          "format": "table"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "background",
+        "graphMode": "none"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "links": [
+            {
+              "title": "Show offline meter locations",
+              "url": "/d/aquaduck-ops?viewPanel=8&var-schema=${schema}&var-district=${district}",
+              "targetBlank": false
+            }
+          ]
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Active Leaks",
+      "description": "Meters with 24h usage > 2× their 30-day baseline average",
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "tigerdata"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "tigerdata"
+          },
+          "rawSql": "WITH baseline AS (\n  SELECT meter_id, AVG(daily_usage_m3) AS avg_daily_m3\n  FROM ${schema}.daily_usage\n  WHERE day >= $__timeTo()::timestamptz - INTERVAL '30 days'\n    AND day <  $__timeTo()::timestamptz - INTERVAL '8 days'\n  GROUP BY meter_id HAVING COUNT(*) >= 7\n),\nrecent AS (\n  SELECT meter_id, SUM(hourly_usage_m3) AS recent_24h_m3\n  FROM ${schema}.hourly_usage\n  WHERE bucket >= $__timeTo()::timestamptz - INTERVAL '24 hours'\n  GROUP BY meter_id\n)\nSELECT count(*) AS \"Active Leaks\"\nFROM recent r\nJOIN baseline b USING (meter_id)\nJOIN ${schema}.meters m USING (meter_id)\nWHERE r.recent_24h_m3 > b.avg_daily_m3 * 2.0\n  AND ('$__all' IN (${district:sqlstring}) OR m.district IN (${district:sqlstring}))",
+          "format": "table"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "background",
+        "graphMode": "none"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 10
+              }
+            ]
+          },
+          "links": [
+            {
+              "title": "Show active leak locations",
+              "url": "/d/aquaduck-ops?viewPanel=9&var-schema=${schema}&var-district=${district}",
+              "targetBlank": false
+            }
+          ]
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Fleet Volume — Last 24h",
+      "description": "Total m³ consumed across selected meters in the last 24 hours of the time range",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "tigerdata"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "tigerdata"
+          },
+          "rawSql": "SELECT ROUND(SUM(dh.total_m3)::numeric, 0) AS \"Fleet m³ (24h)\"\nFROM ${schema}.district_hourly dh\nWHERE dh.bucket >= $__timeTo()::timestamptz - INTERVAL '24 hours'\n  AND dh.bucket <  $__timeTo()::timestamptz\n  AND ('$__all' IN (${district:sqlstring}) OR dh.district IN (${district:sqlstring}))",
+          "format": "table"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "super-light-blue"
+          },
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "District Consumption",
+      "description": "Total water usage (m³) per district sourced directly from district_hourly — no meter-level join, single query, handles all zoom levels ≥ 1 hour.",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "tigerdata"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "tigerdata"
+          },
+          "rawSql": "SELECT\n  time_bucket($__interval_ms * INTERVAL '1 millisecond', dh.bucket) AS \"time\",\n  NULLIF(ROUND(SUM(CASE WHEN dh.district = 'Burnaby District 1' THEN dh.total_m3 ELSE 0 END)::numeric, 2), 0) AS \"Burnaby 1\",\n  NULLIF(ROUND(SUM(CASE WHEN dh.district = 'Burnaby District 2' THEN dh.total_m3 ELSE 0 END)::numeric, 2), 0) AS \"Burnaby 2\",\n  NULLIF(ROUND(SUM(CASE WHEN dh.district = 'Burnaby District 3' THEN dh.total_m3 ELSE 0 END)::numeric, 2), 0) AS \"Burnaby 3\",\n  NULLIF(ROUND(SUM(CASE WHEN dh.district = 'Burnaby District 4' THEN dh.total_m3 ELSE 0 END)::numeric, 2), 0) AS \"Burnaby 4\",\n  NULLIF(ROUND(SUM(CASE WHEN dh.district = 'Delta District 1' THEN dh.total_m3 ELSE 0 END)::numeric, 2), 0) AS \"Delta 1\",\n  NULLIF(ROUND(SUM(CASE WHEN dh.district = 'Delta District 2' THEN dh.total_m3 ELSE 0 END)::numeric, 2), 0) AS \"Delta 2\",\n  NULLIF(ROUND(SUM(CASE WHEN dh.district = 'Delta District 3' THEN dh.total_m3 ELSE 0 END)::numeric, 2), 0) AS \"Delta 3\",\n  NULLIF(ROUND(SUM(CASE WHEN dh.district = 'Delta District 4' THEN dh.total_m3 ELSE 0 END)::numeric, 2), 0) AS \"Delta 4\",\n  NULLIF(ROUND(SUM(CASE WHEN dh.district = 'Richmond District 1' THEN dh.total_m3 ELSE 0 END)::numeric, 2), 0) AS \"Richmond 1\",\n  NULLIF(ROUND(SUM(CASE WHEN dh.district = 'Richmond District 2' THEN dh.total_m3 ELSE 0 END)::numeric, 2), 0) AS \"Richmond 2\",\n  NULLIF(ROUND(SUM(CASE WHEN dh.district = 'Richmond District 3' THEN dh.total_m3 ELSE 0 END)::numeric, 2), 0) AS \"Richmond 3\",\n  NULLIF(ROUND(SUM(CASE WHEN dh.district = 'Richmond District 4' THEN dh.total_m3 ELSE 0 END)::numeric, 2), 0) AS \"Richmond 4\",\n  NULLIF(ROUND(SUM(CASE WHEN dh.district = 'Surrey District 1' THEN dh.total_m3 ELSE 0 END)::numeric, 2), 0) AS \"Surrey 1\",\n  NULLIF(ROUND(SUM(CASE WHEN dh.district = 'Surrey District 2' THEN dh.total_m3 ELSE 0 END)::numeric, 2), 0) AS \"Surrey 2\",\n  NULLIF(ROUND(SUM(CASE WHEN dh.district = 'Surrey District 3' THEN dh.total_m3 ELSE 0 END)::numeric, 2), 0) AS \"Surrey 3\",\n  NULLIF(ROUND(SUM(CASE WHEN dh.district = 'Surrey District 4' THEN dh.total_m3 ELSE 0 END)::numeric, 2), 0) AS \"Surrey 4\",\n  NULLIF(ROUND(SUM(CASE WHEN dh.district = 'Vancouver District 1' THEN dh.total_m3 ELSE 0 END)::numeric, 2), 0) AS \"Vancouver 1\",\n  NULLIF(ROUND(SUM(CASE WHEN dh.district = 'Vancouver District 2' THEN dh.total_m3 ELSE 0 END)::numeric, 2), 0) AS \"Vancouver 2\",\n  NULLIF(ROUND(SUM(CASE WHEN dh.district = 'Vancouver District 3' THEN dh.total_m3 ELSE 0 END)::numeric, 2), 0) AS \"Vancouver 3\",\n  NULLIF(ROUND(SUM(CASE WHEN dh.district = 'Vancouver District 4' THEN dh.total_m3 ELSE 0 END)::numeric, 2), 0) AS \"Vancouver 4\"\nFROM ${schema}.district_hourly dh\nWHERE $__timeFilter(dh.bucket)\n  AND ('$__all' IN (${district:sqlstring}) OR dh.district IN (${district:sqlstring}))\nGROUP BY 1\nORDER BY 1",
+          "format": "time_series"
+        }
+      ],
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "gradientMode": "none"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 8,
+      "type": "geomap",
+      "title": "Offline Meter Locations",
+      "description": "Geographic distribution of offline meters — darker red = offline longer",
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 12,
+        "h": 10
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "tigerdata"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "tigerdata"
+          },
+          "rawSql": "WITH last_24h AS (\n  SELECT meter_id, MAX(bucket) AS last_bucket\n  FROM ${schema}.hourly_usage\n  WHERE bucket >= $__timeTo()::timestamptz - INTERVAL '24 hours'\n  GROUP BY meter_id\n)\nSELECT\n  m.meter_id,\n  m.city,\n  m.district,\n  m.coord_x AS latitude,\n  m.coord_y AS longitude,\n  CASE\n    WHEN ls.last_bucket IS NULL THEN 25\n    ELSE ROUND(EXTRACT(EPOCH FROM ($__timeTo()::timestamptz - ls.last_bucket)) / 3600.0, 1)\n  END AS \"offline hours\"\nFROM ${schema}.meters m\nLEFT JOIN last_24h ls USING (meter_id)\nWHERE (ls.last_bucket IS NULL OR ls.last_bucket < $__timeTo()::timestamptz - INTERVAL '2 hours')\n  AND ('$__all' IN (${district:sqlstring}) OR m.district IN (${district:sqlstring}))\nORDER BY \"offline hours\" DESC\nLIMIT 500",
+          "format": "table"
+        }
+      ],
+      "options": {
+        "view": {
+          "id": "coords",
+          "lat": 49.25,
+          "lon": -123.05,
+          "zoom": 10
+        },
+        "controls": {
+          "mouseWheelZoom": true,
+          "showAttribution": true,
+          "showZoom": true
+        },
+        "tooltip": {
+          "mode": "details"
+        },
+        "basemap": {
+          "type": "default",
+          "name": "Basemap"
+        },
+        "layers": [
+          {
+            "type": "markers",
+            "name": "Offline Meters",
+            "config": {
+              "style": {
+                "size": {
+                  "fixed": 6
+                },
+                "color": {
+                  "field": "offline hours",
+                  "fixed": "red"
+                },
+                "opacity": 0.85,
+                "symbol": {
+                  "fixed": "img/icons/marker/circle.svg"
+                }
+              },
+              "showLegend": true
+            },
+            "location": {
+              "mode": "coords",
+              "latitude": "latitude",
+              "longitude": "longitude"
+            },
+            "tooltip": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "yellow",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 6
+              },
+              {
+                "color": "red",
+                "value": 24
+              }
+            ]
+          },
+          "custom": {}
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "latitude"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": false,
+                  "viz": false
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "longitude"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": false,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 9,
+      "type": "geomap",
+      "title": "Active Leak Locations",
+      "description": "Geographic distribution of leaking meters — darker red = higher usage ratio",
+      "gridPos": {
+        "x": 12,
+        "y": 12,
+        "w": 12,
+        "h": 10
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "tigerdata"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "tigerdata"
+          },
+          "rawSql": "WITH baseline AS (\n  SELECT meter_id, AVG(daily_usage_m3) AS avg_daily_m3\n  FROM ${schema}.daily_usage\n  WHERE day >= $__timeTo()::timestamptz - INTERVAL '30 days'\n    AND day <  $__timeTo()::timestamptz - INTERVAL '8 days'\n  GROUP BY meter_id HAVING COUNT(*) >= 7\n),\nrecent AS (\n  SELECT meter_id, SUM(hourly_usage_m3) AS recent_24h_m3\n  FROM ${schema}.hourly_usage\n  WHERE bucket >= $__timeTo()::timestamptz - INTERVAL '24 hours'\n  GROUP BY meter_id\n)\nSELECT\n  r.meter_id,\n  m.city,\n  m.district,\n  m.coord_x AS latitude,\n  m.coord_y AS longitude,\n  ROUND(r.recent_24h_m3::numeric, 2)                     AS \"24h m³\",\n  ROUND(b.avg_daily_m3::numeric, 2)                      AS \"baseline m³\",\n  ROUND((r.recent_24h_m3 / b.avg_daily_m3)::numeric, 2) AS ratio\nFROM recent r\nJOIN baseline b USING (meter_id)\nJOIN ${schema}.meters m USING (meter_id)\nWHERE r.recent_24h_m3 > b.avg_daily_m3 * 2.0\n  AND ('$__all' IN (${district:sqlstring}) OR m.district IN (${district:sqlstring}))\nORDER BY ratio DESC\nLIMIT 500",
+          "format": "table"
+        }
+      ],
+      "options": {
+        "view": {
+          "id": "coords",
+          "lat": 49.25,
+          "lon": -123.05,
+          "zoom": 10
+        },
+        "controls": {
+          "mouseWheelZoom": true,
+          "showAttribution": true,
+          "showZoom": true
+        },
+        "tooltip": {
+          "mode": "details"
+        },
+        "basemap": {
+          "type": "default",
+          "name": "Basemap"
+        },
+        "layers": [
+          {
+            "type": "markers",
+            "name": "Leaking Meters",
+            "config": {
+              "style": {
+                "size": {
+                  "fixed": 6
+                },
+                "color": {
+                  "field": "ratio",
+                  "fixed": "orange"
+                },
+                "opacity": 0.85,
+                "symbol": {
+                  "fixed": "img/icons/marker/circle.svg"
+                }
+              },
+              "showLegend": true
+            },
+            "location": {
+              "mode": "coords",
+              "latitude": "latitude",
+              "longitude": "longitude"
+            },
+            "tooltip": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "yellow",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 5
+              },
+              {
+                "color": "red",
+                "value": 10
+              }
+            ]
+          },
+          "custom": {}
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "latitude"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": false,
+                  "viz": false
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "longitude"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": false,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 6,
+      "type": "table",
+      "title": "Offline Meters",
+      "description": "Meters not reporting in the last 2 hours of the selected time range",
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 12,
+        "h": 10
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "tigerdata"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "tigerdata"
+          },
+          "rawSql": "WITH last_24h AS (\n  SELECT meter_id, MAX(bucket) AS last_bucket\n  FROM ${schema}.hourly_usage\n  WHERE bucket >= $__timeTo()::timestamptz - INTERVAL '24 hours'\n  GROUP BY meter_id\n)\nSELECT\n  m.meter_id,\n  m.city,\n  m.district,\n  ls.last_bucket AS \"last seen\",\n  CASE\n    WHEN ls.last_bucket IS NULL THEN 25\n    ELSE ROUND(EXTRACT(EPOCH FROM ($__timeTo()::timestamptz - ls.last_bucket)) / 3600.0, 1)\n  END AS \"offline hours\"\nFROM ${schema}.meters m\nLEFT JOIN last_24h ls USING (meter_id)\nWHERE (ls.last_bucket IS NULL OR ls.last_bucket < $__timeTo()::timestamptz - INTERVAL '2 hours')\n  AND ('$__all' IN (${district:sqlstring}) OR m.district IN (${district:sqlstring}))\nORDER BY \"offline hours\" DESC\nLIMIT 200",
+          "format": "table"
+        }
+      ],
+      "options": {
+        "sortBy": [
+          {
+            "displayName": "offline hours",
+            "desc": true
+          }
+        ],
+        "footer": {
+          "show": false
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "filterable": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "offline hours"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 120
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "yellow",
+                      "value": null
+                    },
+                    {
+                      "color": "red",
+                      "value": 24
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.displayMode",
+                "value": "color-background"
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "range",
+                    "options": {
+                      "from": 25,
+                      "to": 99999,
+                      "result": {
+                        "text": "24+"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "meter_id"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open in Customer Dashboard",
+                    "url": "/d/aquaduck-customer?var-schema=${schema}&var-meter_id=${__data.fields.meter_id}",
+                    "targetBlank": false
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 7,
+      "type": "table",
+      "title": "Active Leaks",
+      "description": "Meters whose 24h usage exceeds 2× their 30-day baseline average",
+      "gridPos": {
+        "x": 12,
+        "y": 32,
+        "w": 12,
+        "h": 10
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "tigerdata"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "tigerdata"
+          },
+          "rawSql": "WITH baseline AS (\n  SELECT meter_id, AVG(daily_usage_m3) AS avg_daily_m3\n  FROM ${schema}.daily_usage\n  WHERE day >= $__timeTo()::timestamptz - INTERVAL '30 days'\n    AND day <  $__timeTo()::timestamptz - INTERVAL '8 days'\n  GROUP BY meter_id HAVING COUNT(*) >= 7\n),\nrecent AS (\n  SELECT meter_id, SUM(hourly_usage_m3) AS recent_24h_m3\n  FROM ${schema}.hourly_usage\n  WHERE bucket >= $__timeTo()::timestamptz - INTERVAL '24 hours'\n  GROUP BY meter_id\n)\nSELECT\n  r.meter_id,\n  m.city,\n  m.district,\n  ROUND(r.recent_24h_m3::numeric, 2)                       AS \"24h m³\",\n  ROUND(b.avg_daily_m3::numeric, 2)                        AS \"baseline m³\",\n  ROUND((r.recent_24h_m3 / b.avg_daily_m3)::numeric, 2)   AS \"ratio\"\nFROM recent r\nJOIN baseline b USING (meter_id)\nJOIN ${schema}.meters m USING (meter_id)\nWHERE r.recent_24h_m3 > b.avg_daily_m3 * 2.0\n  AND ('$__all' IN (${district:sqlstring}) OR m.district IN (${district:sqlstring}))\nORDER BY \"ratio\" DESC\nLIMIT 100",
+          "format": "table"
+        }
+      ],
+      "options": {
+        "sortBy": [
+          {
+            "displayName": "ratio",
+            "desc": true
+          }
+        ],
+        "footer": {
+          "show": false
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "filterable": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ratio"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 80
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "yellow",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 5
+                    },
+                    {
+                      "color": "red",
+                      "value": 10
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.displayMode",
+                "value": "color-background"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "meter_id"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open in Customer Dashboard",
+                    "url": "/d/aquaduck-customer?var-schema=${schema}&var-meter_id=${__data.fields.meter_id}",
+                    "targetBlank": false
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Consumption Distribution — ${district}",
+      "description": "Daily P10 / P50 / P90 consumption within the district. Shaded P10→P90 band shows spread across meters; a widening band indicates rising variance (potential leak zone or seasonal effect).",
+      "repeat": "district",
+      "repeatDirection": "h",
+      "maxPerRow": 2,
+      "gridPos": {
+        "x": 0,
+        "y": 42,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "tigerdata"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "tigerdata"
+          },
+          "rawSql": "SELECT\n  du.day AS \"time\",\n  ROUND(PERCENTILE_CONT(0.10) WITHIN GROUP (ORDER BY du.daily_usage_m3)::numeric, 3) AS \"P10 m³\",\n  ROUND(PERCENTILE_CONT(0.50) WITHIN GROUP (ORDER BY du.daily_usage_m3)::numeric, 3) AS \"P50 m³\",\n  ROUND(PERCENTILE_CONT(0.90) WITHIN GROUP (ORDER BY du.daily_usage_m3)::numeric, 3) AS \"P90 m³\"\nFROM ${schema}.daily_usage du\nJOIN ${schema}.meters m USING (meter_id)\nWHERE m.district = '${district}'\n  AND $__timeFilter(du.day)\nGROUP BY du.day\nORDER BY du.day",
+          "format": "time_series"
+        }
+      ],
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 0
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "P10 m³"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 0
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "P90 m³"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 0
+              },
+              {
+                "id": "custom.fillBelowTo",
+                "value": "P10 m³"
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 15
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "P50 m³"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 2
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 11,
+      "type": "geomap",
+      "title": "Grid Consumption — Last Hour",
+      "description": "Heatmap of most recent hourly consumption across all meters. Intensity = usage m³ in that bucket. Hotspots indicate high-demand zones.",
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 24,
+        "h": 10
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "tigerdata"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "tigerdata"
+          },
+          "rawSql": "SELECT\n  m.coord_x AS latitude,\n  m.coord_y AS longitude,\n  ROUND(hu.hourly_usage_m3::numeric, 4) AS \"usage m³\"\nFROM ${schema}.hourly_usage hu\nJOIN ${schema}.meters m USING (meter_id)\nWHERE hu.bucket = (SELECT MAX(bucket) FROM ${schema}.hourly_usage)\n  AND ('$__all' IN (${district:sqlstring}) OR m.district IN (${district:sqlstring}))",
+          "format": "table"
+        }
+      ],
+      "options": {
+        "view": {
+          "id": "coords",
+          "lat": 49.25,
+          "lon": -123.05,
+          "zoom": 10
+        },
+        "controls": {
+          "mouseWheelZoom": true,
+          "showAttribution": true,
+          "showZoom": true
+        },
+        "tooltip": {
+          "mode": "details"
+        },
+        "basemap": {
+          "type": "default",
+          "name": "Basemap"
+        },
+        "layers": [
+          {
+            "type": "heatmap",
+            "name": "Consumption Heatmap",
+            "config": {
+              "weight": {
+                "field": "usage m³",
+                "fixed": 1
+              },
+              "radius": 20,
+              "blur": 15
+            },
+            "location": {
+              "mode": "coords",
+              "latitude": "latitude",
+              "longitude": "longitude"
+            },
+            "tooltip": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {}
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "latitude"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": false,
+                  "viz": false
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "longitude"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": false,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

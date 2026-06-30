@@ -1,0 +1,9 @@
+SET
+INSERT 0 1091134909
+-- generate_readings
+-- command: psql -v ON_ERROR_STOP=1 -d postgres://tsdbadmin:pw01yom5qoryewh7@jj2pisvltz.c4d0n9ctvp.tsdb.cloud.timescale.com:34406/tsdb?sslmode=require -f /Users/sergioferragut/aquaduck/sql/generators/generate_meter_readings.sql -v schema=demo_100k -v rate=5 -v start_ts=2026-03-30T00:00:00Z -v end_ts=2026-06-28T23:55:00Z
+-- started: 2026-06-28 18:59:24
+
+
+-- exited: 0
+-- duration_seconds: 9624.73

@@ -1,0 +1,34 @@
+psql:/Users/sergioferragut/aquaduck/sql/migrations/0001_create_schema.sql:7: NOTICE:  schema "demo_100k" already exists, skipping
+CREATE SCHEMA
+SET
+CREATE TABLE
+CREATE INDEX
+psql:/Users/sergioferragut/aquaduck/sql/migrations/0001_create_schema.sql:40: NOTICE:  using column "ts" as partitioning column
+HINT:  Use "timescaledb.partition_column" to specify a different column to use as partitioning column.
+CREATE TABLE
+CREATE INDEX
+psql:/Users/sergioferragut/aquaduck/sql/migrations/0001_create_schema.sql:55: NOTICE:  continuous aggregate "hourly_usage" is already up-to-date
+CREATE MATERIALIZED VIEW
+ add_continuous_aggregate_policy 
+---------------------------------
+                            1059
+(1 row)
+
+ALTER MATERIALIZED VIEW
+CALL
+psql:/Users/sergioferragut/aquaduck/sql/migrations/0001_create_schema.sql:83: NOTICE:  continuous aggregate "daily_usage" is already up-to-date
+CREATE MATERIALIZED VIEW
+ add_continuous_aggregate_policy 
+---------------------------------
+                            1061
+(1 row)
+
+ALTER MATERIALIZED VIEW
+CALL
+-- create_schema
+-- command: psql -v ON_ERROR_STOP=1 -d postgres://tsdbadmin:pw01yom5qoryewh7@jj2pisvltz.c4d0n9ctvp.tsdb.cloud.timescale.com:34406/tsdb?sslmode=require -f /Users/sergioferragut/aquaduck/sql/migrations/0001_create_schema.sql -v schema=demo_100k
+-- started: 2026-06-28 18:59:23
+
+
+-- exited: 0
+-- duration_seconds: 0.57

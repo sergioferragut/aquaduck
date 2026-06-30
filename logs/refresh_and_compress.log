@@ -1,0 +1,31 @@
+SET
+Refreshing hourly_usage...
+CALL
+Refreshing daily_usage...
+CALL
+Enabling columnstore on hourly_usage...
+psql:/Users/sergioferragut/aquaduck/sql/migrations/0002_refresh_and_compress.sql:25: NOTICE:  updated compression settings will only apply to future compressions
+DETAIL:  Existing compressed chunks will not be recompressed.
+HINT:  Use compress_chunk(chunk, recompress => true) to recompress.
+ALTER MATERIALIZED VIEW
+Enabling columnstore on daily_usage...
+psql:/Users/sergioferragut/aquaduck/sql/migrations/0002_refresh_and_compress.sql:32: NOTICE:  updated compression settings will only apply to future compressions
+DETAIL:  Existing compressed chunks will not be recompressed.
+HINT:  Use compress_chunk(chunk, recompress => true) to recompress.
+ALTER MATERIALIZED VIEW
+Converting meter_readings chunks to columnstore...
+DO
+Converting hourly_usage chunks to columnstore...
+DO
+Converting daily_usage chunks to columnstore...
+psql:/Users/sergioferragut/aquaduck/sql/migrations/0002_refresh_and_compress.sql:93: WARNING:  poor compression ratio detected for chunk "_hyper_88_934_chunk"'
+DETAIL:  Chunk "_hyper_88_934_chunk" has a poor compression ratio: 0.81. Size before compression: 3833856 bytes. Size after compression: 4743168 bytes
+HINT:  Changing compression settings for "_materialized_hypertable_88" can improve compression rate
+DO
+-- refresh_and_compress
+-- command: psql -v ON_ERROR_STOP=1 -d postgres://tsdbadmin:pw01yom5qoryewh7@jj2pisvltz.c4d0n9ctvp.tsdb.cloud.timescale.com:34406/tsdb?sslmode=require -f /Users/sergioferragut/aquaduck/sql/migrations/0002_refresh_and_compress.sql -v schema=demo_10k
+-- started: 2026-06-28 18:49:26
+
+
+-- exited: 0
+-- duration_seconds: 409.71

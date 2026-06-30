@@ -1,0 +1,9 @@
+SET
+psql:/Users/sergioferragut/aquaduck/sql/generators/validate_readings.sql:38: ERROR:  canceling statement due to user request
+-- validate_readings
+-- command: psql -v ON_ERROR_STOP=1 -d postgres://tsdbadmin:pw01yom5qoryewh7@jj2pisvltz.c4d0n9ctvp.tsdb.cloud.timescale.com:34406/tsdb?sslmode=require -f /Users/sergioferragut/aquaduck/sql/generators/validate_readings.sql -v schema=demo_100k
+-- started: 2026-06-28 21:49:16
+
+
+-- exited: 3
+-- duration_seconds: 201.13

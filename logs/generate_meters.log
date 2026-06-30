@@ -1,0 +1,9 @@
+SET
+INSERT 0 100000
+-- generate_meters
+-- command: psql -v ON_ERROR_STOP=1 -d postgres://tsdbadmin:pw01yom5qoryewh7@jj2pisvltz.c4d0n9ctvp.tsdb.cloud.timescale.com:34406/tsdb?sslmode=require -f /Users/sergioferragut/aquaduck/sql/generators/generate_meters.sql -v schema=demo_100k -v meters=100000 -v start_installed=2025-01-01 -v end_installed=2025-03-01
+-- started: 2026-06-28 18:59:23
+
+
+-- exited: 0
+-- duration_seconds: 1.14

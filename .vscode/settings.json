@@ -1,0 +1,13 @@
+{
+    "chat.tools.terminal.autoApprove": {
+        "tiger": true,
+        "true": true,
+        "set": true,
+        "command": true,
+        "psql": true,
+        "/^set -a && source \\.env && set \\+a && psql \"postgres://\\$\\{TIGERDATA_USER\\}:\\$\\{TIGERDATA_PASSWORD\\}@\\$\\{TIGERDATA_HOST\\}:\\$\\{TIGERDATA_PORT\\}/\\$\\{TIGERDATA_DB\\}\\?sslmode=require\" -c 'SELECT 1;'$/": {
+            "approve": true,
+            "matchCommandLine": true
+        }
+    }
+}

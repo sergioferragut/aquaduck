@@ -1,0 +1,505 @@
+{
+  "id": null,
+  "uid": "aquaduck-customer",
+  "title": "AquaDuck — My Usage",
+  "tags": [
+    "aquaduck"
+  ],
+  "schemaVersion": 38,
+  "version": 1,
+  "refresh": "5m",
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "timezone": "browser",
+  "graphTooltip": 1,
+  "annotations": {
+    "list": []
+  },
+  "links": [
+    {
+      "title": "Operations",
+      "url": "/d/aquaduck-ops",
+      "type": "dashboards"
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "schema",
+        "label": "Schema",
+        "type": "custom",
+        "hide": 0,
+        "current": {
+          "value": "demo_10k",
+          "text": "demo_10k"
+        },
+        "options": [
+          {
+            "value": "demo_1k",
+            "text": "demo_1k"
+          },
+          {
+            "value": "demo_10k",
+            "text": "demo_10k",
+            "selected": true
+          },
+          {
+            "value": "demo_100k",
+            "text": "demo_100k"
+          }
+        ],
+        "query": "demo_1k,demo_10k,demo_100k"
+      },
+      {
+        "name": "meter_id",
+        "label": "Meter",
+        "type": "query",
+        "hide": 0,
+        "datasource": {
+          "type": "postgres",
+          "uid": "tigerdata"
+        },
+        "query": "SELECT meter_id FROM ${schema}.meters ORDER BY meter_id LIMIT 500",
+        "refresh": 2,
+        "current": {},
+        "sort": 1,
+        "multi": false,
+        "includeAll": false
+      },
+      {
+        "name": "district",
+        "label": "District",
+        "type": "query",
+        "hide": 0,
+        "datasource": {
+          "type": "postgres",
+          "uid": "tigerdata"
+        },
+        "query": "SELECT district FROM ${schema}.meters WHERE meter_id = '${meter_id}'",
+        "refresh": 2,
+        "current": {},
+        "sort": 1,
+        "multi": false,
+        "includeAll": false
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "30-Day Total",
+      "description": "Total m³ consumed in the last 30 days of available data",
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 9
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "tigerdata"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "tigerdata"
+          },
+          "rawSql": "SELECT ROUND(SUM(daily_usage_m3)::numeric, 2) AS \"30-Day Total (m³)\"\nFROM ${schema}.daily_usage\nWHERE meter_id = '${meter_id}'\n  AND $__timeFilter(day)\n  AND day >= $__timeTo()::timestamptz - INTERVAL '30 days'",
+          "format": "table"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "My Usage vs District Average",
+      "description": "Usage for this meter vs the anonymised district average — daily, hourly, or raw (12-min) resolution based on zoom level",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 18,
+        "h": 9
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "tigerdata"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "tigerdata"
+          },
+          "rawSql": "SELECT\n  time_bucket($__interval_ms * INTERVAL '1 millisecond', dh.bucket) AS \"time\",\n  ROUND((SUM(dh.total_m3) / MAX(dh.meter_count))::numeric, 4)       AS \"district avg m³\",\n  ROUND(MIN(dh.min_m3)::numeric, 4)                                  AS \"district min m³\",\n  ROUND(MAX(dh.max_m3)::numeric, 4)                                  AS \"district max m³\",\n  ROUND(SUM(hu.hourly_usage_m3)::numeric, 4)                         AS \"my usage m³\"\nFROM ${schema}.district_hourly dh\nJOIN ${schema}.hourly_usage hu ON hu.bucket = dh.bucket AND hu.meter_id = '${meter_id}'\nWHERE dh.district = (SELECT district FROM ${schema}.meters WHERE meter_id = '${meter_id}')\n  AND $__timeFilter(dh.bucket)\n  AND $__interval_ms >= 3600000\nGROUP BY 1\n\nUNION ALL\n\nSELECT\n  time_bucket($__interval_ms * INTERVAL '1 millisecond', mr.ts)         AS \"time\",\n  ROUND((MAX(dh.avg_m3) / (3600000.0 / $__interval_ms))::numeric, 4)   AS \"district avg m³\",\n  ROUND((MAX(dh.min_m3) / (3600000.0 / $__interval_ms))::numeric, 4)   AS \"district min m³\",\n  ROUND((MAX(dh.max_m3) / (3600000.0 / $__interval_ms))::numeric, 4)   AS \"district max m³\",\n  ROUND(SUM(mr.interval_m3)::numeric, 4)                                 AS \"my usage m³\"\nFROM ${schema}.meter_readings mr\nJOIN ${schema}.district_hourly dh\n  ON dh.bucket = time_bucket('1 hour', mr.ts)\n  AND dh.district = (SELECT district FROM ${schema}.meters WHERE meter_id = '${meter_id}')\nWHERE mr.meter_id = '${meter_id}'\n  AND $__timeFilter(mr.ts)\n  AND $__interval_ms < 3600000\nGROUP BY 1\n\nORDER BY 1",
+          "format": "time_series"
+        }
+      ],
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "my usage m³"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "district avg m³"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "yellow"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 2
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "dash": [
+                    8,
+                    4
+                  ],
+                  "fill": "dash"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "district min m³"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "yellow"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 0
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "district max m³"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "yellow"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 0
+              },
+              {
+                "id": "custom.fillBelowTo",
+                "value": "district min m³"
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 20
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 4,
+      "type": "table",
+      "title": "Usage Anomaly Check",
+      "description": "Flags if this meter's recent usage significantly exceeds its historical average",
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 24,
+        "h": 5
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "tigerdata"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "tigerdata"
+          },
+          "rawSql": "WITH baseline AS (\n  SELECT AVG(daily_usage_m3) AS avg_daily_m3\n  FROM ${schema}.daily_usage\n  WHERE meter_id = '${meter_id}'\n    AND day >= $__timeTo()::timestamptz - INTERVAL '30 days'\n    AND day <  $__timeTo()::timestamptz - INTERVAL '8 days'\n),\nrecent AS (\n  SELECT SUM(hourly_usage_m3) AS recent_24h_m3\n  FROM ${schema}.hourly_usage\n  WHERE meter_id = '${meter_id}'\n    AND bucket >= $__timeTo()::timestamptz - INTERVAL '24 hours'\n)\nSELECT\n  '${meter_id}'                                            AS meter_id,\n  ROUND(r.recent_24h_m3::numeric, 2)                      AS \"24h m³\",\n  ROUND(b.avg_daily_m3::numeric, 2)                       AS \"baseline m³\",\n  ROUND((r.recent_24h_m3 / NULLIF(b.avg_daily_m3, 0))::numeric, 2) AS \"ratio\",\n  CASE\n    WHEN r.recent_24h_m3 > b.avg_daily_m3 * 5  THEN 'SEVERE'\n    WHEN r.recent_24h_m3 > b.avg_daily_m3 * 2  THEN 'ELEVATED'\n    ELSE 'NORMAL'\n  END AS status\nFROM recent r, baseline b",
+          "format": "table"
+        }
+      ],
+      "options": {
+        "footer": {
+          "show": false
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {}
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "status"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "NORMAL": {
+                        "color": "green",
+                        "index": 0
+                      }
+                    }
+                  },
+                  {
+                    "type": "value",
+                    "options": {
+                      "ELEVATED": {
+                        "color": "orange",
+                        "index": 1
+                      }
+                    }
+                  },
+                  {
+                    "type": "value",
+                    "options": {
+                      "SEVERE": {
+                        "color": "red",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.displayMode",
+                "value": "color-background"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "30-Day Rolling Avg — ${district}",
+      "description": "Trailing 30-day average for the selected meter vs. the district average. Smoothed line removes day-to-day noise to reveal consumption trends.",
+      "repeat": "district",
+      "repeatDirection": "h",
+      "maxPerRow": 2,
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "tigerdata"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "tigerdata"
+          },
+          "rawSql": "WITH district_trend AS (\n  SELECT\n    day,\n    AVG(daily_usage_m3) AS day_avg\n  FROM ${schema}.daily_usage du\n  JOIN ${schema}.meters m USING (meter_id)\n  WHERE m.district = '${district}'\n    AND $__timeFilter(day)\n  GROUP BY day\n),\nmeter_trend AS (\n  SELECT day, daily_usage_m3\n  FROM ${schema}.daily_usage\n  WHERE meter_id = '${meter_id}'\n    AND $__timeFilter(day)\n)\nSELECT\n  dt.day AS \"time\",\n  ROUND(mt.daily_usage_m3::numeric, 4)                                                               AS \"my daily m³\",\n  ROUND(AVG(mt.daily_usage_m3) OVER (ORDER BY dt.day ROWS BETWEEN 29 PRECEDING AND CURRENT ROW)::numeric, 4) AS \"my 30d avg m³\",\n  ROUND(AVG(dt.day_avg)        OVER (ORDER BY dt.day ROWS BETWEEN 29 PRECEDING AND CURRENT ROW)::numeric, 4) AS \"district 30d avg m³\"\nFROM district_trend dt\nLEFT JOIN meter_trend mt ON mt.day = dt.day\nORDER BY dt.day",
+          "format": "time_series"
+        }
+      ],
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 0
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "my daily m³"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 1
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 8
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "my 30d avg m³"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "district 30d avg m³"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "yellow"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 2
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "dash": [
+                    8,
+                    4
+                  ],
+                  "fill": "dash"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

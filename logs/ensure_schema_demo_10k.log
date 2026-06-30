@@ -1,0 +1,9 @@
+psql:/Users/sergioferragut/aquaduck/logs/create_schema_demo_10k.sql:1: NOTICE:  schema "demo_10k" already exists, skipping
+CREATE SCHEMA
+-- ensure_schema
+-- command: psql -v ON_ERROR_STOP=1 -d postgres://tsdbadmin:pw01yom5qoryewh7@jj2pisvltz.c4d0n9ctvp.tsdb.cloud.timescale.com:34406/tsdb?sslmode=require -f /Users/sergioferragut/aquaduck/logs/create_schema_demo_10k.sql
+-- started: 2026-06-28 18:30:25
+
+
+-- exited: 0
+-- duration_seconds: 0.19

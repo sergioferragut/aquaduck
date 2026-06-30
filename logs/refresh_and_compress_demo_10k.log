@@ -1,0 +1,49 @@
+SET
+Refreshing hourly_usage...
+psql:sql/migrations/0002_refresh_and_compress.sql:15: NOTICE:  continuous aggregate "hourly_usage" is already up-to-date
+CALL
+Refreshing daily_usage...
+psql:sql/migrations/0002_refresh_and_compress.sql:18: NOTICE:  continuous aggregate "daily_usage" is already up-to-date
+CALL
+Enabling compression on hourly_usage...
+ALTER MATERIALIZED VIEW
+Enabling compression on daily_usage...
+ALTER MATERIALIZED VIEW
+Compressing meter_readings chunks...
+ compress_chunk 
+----------------
+(0 rows)
+
+Compressing hourly_usage chunks...
+              compress_chunk               
+-------------------------------------------
+ _timescaledb_internal._hyper_37_340_chunk
+ _timescaledb_internal._hyper_37_342_chunk
+ _timescaledb_internal._hyper_37_341_chunk
+ _timescaledb_internal._hyper_37_345_chunk
+ _timescaledb_internal._hyper_37_346_chunk
+ _timescaledb_internal._hyper_37_347_chunk
+ _timescaledb_internal._hyper_37_343_chunk
+ _timescaledb_internal._hyper_37_344_chunk
+ _timescaledb_internal._hyper_37_348_chunk
+ _timescaledb_internal._hyper_37_349_chunk
+(10 rows)
+
+Compressing daily_usage chunks...
+psql:sql/migrations/0002_refresh_and_compress.sql:77: WARNING:  poor compression ratio detected for chunk "_hyper_38_359_chunk"'
+DETAIL:  Chunk "_hyper_38_359_chunk" has a poor compression ratio: 0.81. Size before compression: 3833856 bytes. Size after compression: 4751360 bytes
+HINT:  Changing compression settings for "_materialized_hypertable_38" can improve compression rate
+              compress_chunk               
+-------------------------------------------
+ _timescaledb_internal._hyper_38_350_chunk
+ _timescaledb_internal._hyper_38_353_chunk
+ _timescaledb_internal._hyper_38_351_chunk
+ _timescaledb_internal._hyper_38_355_chunk
+ _timescaledb_internal._hyper_38_357_chunk
+ _timescaledb_internal._hyper_38_356_chunk
+ _timescaledb_internal._hyper_38_354_chunk
+ _timescaledb_internal._hyper_38_352_chunk
+ _timescaledb_internal._hyper_38_358_chunk
+ _timescaledb_internal._hyper_38_359_chunk
+(10 rows)
+

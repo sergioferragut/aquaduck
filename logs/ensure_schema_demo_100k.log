@@ -1,0 +1,8 @@
+CREATE SCHEMA
+-- ensure_schema
+-- command: psql -v ON_ERROR_STOP=1 -d postgres://tsdbadmin:pw01yom5qoryewh7@jj2pisvltz.c4d0n9ctvp.tsdb.cloud.timescale.com:34406/tsdb?sslmode=require -f /Users/sergioferragut/aquaduck/logs/create_schema_demo_100k.sql
+-- started: 2026-06-28 18:59:23
+
+
+-- exited: 0
+-- duration_seconds: 0.20

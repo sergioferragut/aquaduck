@@ -1,0 +1,19 @@
+apiVersion: 1
+
+datasources:
+  - name: TigerData
+    type: postgres
+    uid: tigerdata
+    url: "${TIGERDATA_HOST}:${TIGERDATA_PORT}"
+    database: "${TIGERDATA_DB}"
+    user: "${TIGERDATA_USER}"
+    secureJsonData:
+      password: "${TIGERDATA_PASSWORD}"
+    jsonData:
+      sslmode: require
+      maxOpenConns: 10
+      maxIdleConns: 2
+      connMaxLifetime: 14400
+      postgresVersion: 1600
+      timescaledb: true
+    editable: false
